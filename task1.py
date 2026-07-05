@@ -1,85 +1,86 @@
-import networkx as nx
+from typing import Dict, List
 
 
-# Створення графа
-G = nx.DiGraph()
+class BloomFilter:
 
-# Source -> Термінали
-G.add_edge("Source", "Terminal1", capacity=1000)
-G.add_edge("Source", "Terminal2", capacity=1000)
+    def __init__(self, size: int, num_hashes: int):
+      
+        self.size = size
+        self.num_hashes = num_hashes
 
-# Термінали -> Склади
-G.add_edge("Terminal1", "Warehouse1", capacity=25)
-G.add_edge("Terminal1", "Warehouse2", capacity=20)
-G.add_edge("Terminal1", "Warehouse3", capacity=15)
+        self.bit_array = [0] * size
 
-G.add_edge("Terminal2", "Warehouse2", capacity=10)
-G.add_edge("Terminal2", "Warehouse3", capacity=15)
-G.add_edge("Terminal2", "Warehouse4", capacity=30)
+    def _hashes(self, item: str):
+       
+        for i in range(self.num_hashes):
+            yield hash(f"{item}{i}") % self.size
 
-# Склад 1
-G.add_edge("Warehouse1", "Store1", capacity=15)
-G.add_edge("Warehouse1", "Store2", capacity=10)
-G.add_edge("Warehouse1", "Store3", capacity=20)
+    def add(self, item: str):
+    
+        for index in self._hashes(item):
+            self.bit_array[index] = 1
 
-# Склад 2
-G.add_edge("Warehouse2", "Store4", capacity=15)
-G.add_edge("Warehouse2", "Store5", capacity=10)
-G.add_edge("Warehouse2", "Store6", capacity=25)
+    def contains(self, item: str) -> bool:
+      
+        for index in self._hashes(item):
+            if self.bit_array[index] == 0:
+                return False
 
-# Склад 3
-G.add_edge("Warehouse3", "Store7", capacity=20)
-G.add_edge("Warehouse3", "Store8", capacity=15)
-G.add_edge("Warehouse3", "Store9", capacity=10)
+        return True
 
-# Склад 4
-G.add_edge("Warehouse4", "Store10", capacity=20)
-G.add_edge("Warehouse4", "Store11", capacity=10)
-G.add_edge("Warehouse4", "Store12", capacity=15)
-G.add_edge("Warehouse4", "Store13", capacity=5)
-G.add_edge("Warehouse4", "Store14", capacity=10)
 
-# Магазини -> Sink
-for i in range(1, 15):
-    G.add_edge(f"Store{i}", "Sink", capacity=1000)
+def check_password_uniqueness(
+        bloom: BloomFilter,
+        passwords: List[str]
+) -> Dict[str, str]:
 
-# Edmonds-Karp
-flow_value, flow_dict = nx.maximum_flow(
-    G,
-    "Source",
-    "Sink",
-    flow_func=nx.algorithms.flow.edmonds_karp
-)
+    results = {}
 
-print("=" * 50)
-print("МАКСИМАЛЬНИЙ ПОТІК")
-print("=" * 50)
-print(flow_value)
+    for password in passwords:
 
-print("\n")
-print("=" * 50)
-print("FLOW_DICT")
-print("=" * 50)
+        # Перевірка коректності даних
+        if not isinstance(password, str) or password == "":
+            results[str(password)] = "некоректний пароль"
+            continue
 
-for node, flows in flow_dict.items():
-    print(node, "->", flows)
+        if bloom.contains(password):
+            results[password] = "вже використаний"
+        else:
+            results[password] = "унікальний"
 
-print("\n")
-print("=" * 50)
-print("ПОТОКИ ВІД СКЛАДІВ ДО МАГАЗИНІВ")
-print("=" * 50)
+    return results
 
-for warehouse in [
-    "Warehouse1",
-    "Warehouse2",
-    "Warehouse3",
-    "Warehouse4"
-]:
-    print(f"\n{warehouse}")
 
-    for store, flow in flow_dict[warehouse].items():
+if __name__ == "__main__":
 
-        if flow > 0 and store.startswith("Store"):
-            print(
-                f"   {store}: {flow}"
-            )
+    # Створення Bloom Filter
+    bloom = BloomFilter(size=1000, num_hashes=3)
+
+    # Існуючі паролі
+    existing_passwords = [
+        "password123",
+        "admin123",
+        "qwerty123"
+    ]
+
+    # Додаємо їх у фільтр
+    for password in existing_passwords:
+        bloom.add(password)
+
+    # Нові паролі для перевірки
+    new_passwords = [
+        "password123",
+        "newpassword",
+        "admin123",
+        "guest",
+        "",
+        None,
+        12345
+    ]
+
+    # Перевірка
+    results = check_password_uniqueness(bloom, new_passwords)
+
+    # Виведення результатів
+    for password, status in results.items():
+        print(f"Пароль '{password}' — {status}.")

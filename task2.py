@@ -1,61 +1,112 @@
-from trie import Trie
+import json
+import time
+import hyperloglog
 
 
-class Homework(Trie):
+def load_ips(filename):
+    """
+    Генератор, який читає лог-файл рядок за рядком
+    і повертає IP-адресу (поле remote_addr).
+    """
 
-    def has_prefix(self, prefix) -> bool:
-        if not isinstance(prefix, str):
-            raise TypeError("Prefix must be a string")
+    with open(filename, "r", encoding="utf-8") as file:
+        for line in file:
+            try:
+                log = json.loads(line)
 
-        if prefix == "":
-            return False
+                ip = log.get("remote_addr")
 
-        current = self.root
+                if ip:
+                    yield ip
 
-        for char in prefix:
-            if char not in current.children:
-                return False
-            current = current.children[char]
-
-        return True
-
-
-    def count_words_with_suffix(self, pattern) -> int:
-        if not isinstance(pattern, str):
-            raise TypeError("Pattern must be a string")
-
-        if pattern == "":
-            return 0
-
-        words = self.keys()  
-        count = 0
-
-        for word in words:
-            if word.endswith(pattern):
-                count += 1
-
-        return count
+            except json.JSONDecodeError:
+                # Пропускаємо некоректні рядки
+                continue
 
 
-# Тести
+def exact_count(ip_generator):
+    """
+    Точний підрахунок унікальних IP за допомогою set().
+    """
+
+    unique_ips = set()
+
+    for ip in ip_generator:
+        unique_ips.add(ip)
+
+    return len(unique_ips)
+
+
+def approximate_count(ip_generator):
+    """
+    Наближений підрахунок унікальних IP
+    за допомогою HyperLogLog.
+    """
+
+    # Похибка приблизно 1%
+    hll = hyperloglog.HyperLogLog(0.01)
+
+    for ip in ip_generator:
+        hll.add(ip)
+
+    return len(hll)
+
+
+def print_results(exact, approx, exact_time, approx_time):
+    """
+    Виведення результатів у вигляді таблиці.
+    """
+
+    print("\nРезультати порівняння")
+    print("-" * 60)
+
+    print(f"{'':25}{'Точний підрахунок':>18}{'HyperLogLog':>18}")
+
+    print(
+        f"{'Унікальні елементи':25}"
+        f"{exact:>18}"
+        f"{approx:>18}"
+    )
+
+    print(
+        f"{'Час виконання (сек.)':25}"
+        f"{exact_time:>18.6f}"
+        f"{approx_time:>18.6f}"
+    )
+
+
 if __name__ == "__main__":
-    trie = Homework()
 
-    words = ["apple", "application", "banana", "cat"]
+    filename = "lms-stage-access.log"
 
-    for i, word in enumerate(words):
-        trie.put(word, i)
+    # -----------------------------
+    # Точний підрахунок
+    # -----------------------------
 
-    # Перевірка кількості слів, що закінчуються на заданий суфікс
-    assert trie.count_words_with_suffix("e") == 1
-    assert trie.count_words_with_suffix("ion") == 1
-    assert trie.count_words_with_suffix("a") == 1
-    assert trie.count_words_with_suffix("at") == 1
+    start = time.perf_counter()
 
-    # Перевірка наявності префікса
-    assert trie.has_prefix("app") == True
-    assert trie.has_prefix("bat") == False
-    assert trie.has_prefix("ban") == True
-    assert trie.has_prefix("ca") == True
+    exact = exact_count(load_ips(filename))
 
-    print("All tests passed!")
+    exact_time = time.perf_counter() - start
+
+    # -----------------------------
+    # HyperLogLog
+    # -----------------------------
+
+    start = time.perf_counter()
+
+    approx = approximate_count(load_ips(filename))
+
+    approx_time = time.perf_counter() - start
+
+
+    # -----------------------------
+    # Результати
+    # -----------------------------
+
+    print_results(
+        exact,
+        approx,
+        exact_time,
+        approx_time
+    )
